@@ -21,7 +21,7 @@ use crate::backend::conv::fs::oflags_for_open_how;
 ))]
 use crate::backend::conv::zero;
 use crate::backend::conv::{
-    by_ref, c_int, c_uint, dev_t, opt_mut, pass_usize, raw_fd, ret, ret_c_int, ret_c_uint,
+    by_mut, by_ref, c_int, c_uint, dev_t, opt_mut, pass_usize, raw_fd, ret, ret_c_int, ret_c_uint,
     ret_infallible, ret_owned_fd, ret_usize, size_of, slice, slice_mut,
 };
 #[cfg(target_pointer_width = "64")]
@@ -1125,6 +1125,80 @@ pub(crate) fn fcntl_lock(fd: BorrowedFd<'_>, operation: FlockOperation) -> io::R
             c_uint(cmd),
             by_ref(&lock)
         ))
+    }
+}
+
+#[inline]
+pub(crate) fn fcntl_ofd_lock(
+    fd: BorrowedFd<'_>,
+    operation: FlockOperation,
+    start: u64,
+    len: u64,
+) -> io::Result<()> {
+    use linux_raw_sys::general::{F_OFD_SETLK, F_OFD_SETLKW};
+
+    let cmd = match operation {
+        FlockOperation::LockShared | FlockOperation::LockExclusive | FlockOperation::Unlock => {
+            F_OFD_SETLKW
+        }
+        FlockOperation::NonBlockingLockShared
+        | FlockOperation::NonBlockingLockExclusive
+        | FlockOperation::NonBlockingUnlock => F_OFD_SETLK,
+    };
+    fcntl_ofd(fd, cmd, &mut ofd_flock(operation, start, len)?)
+}
+
+#[inline]
+pub(crate) fn fcntl_ofd_lock_conflicts(
+    fd: BorrowedFd<'_>,
+    operation: FlockOperation,
+    start: u64,
+    len: u64,
+) -> io::Result<bool> {
+    use linux_raw_sys::general::{F_OFD_GETLK, F_UNLCK};
+
+    let mut lock = ofd_flock(operation, start, len)?;
+    if lock.l_type == F_UNLCK as _ {
+        return Err(io::Errno::INVAL);
+    }
+    fcntl_ofd(fd, F_OFD_GETLK, &mut lock)?;
+    Ok(lock.l_type != F_UNLCK as _)
+}
+
+fn ofd_flock(operation: FlockOperation, start: u64, len: u64) -> io::Result<OfdFlock> {
+    use linux_raw_sys::general::{F_RDLCK, F_UNLCK, F_WRLCK};
+
+    let l_type = match operation {
+        FlockOperation::LockShared | FlockOperation::NonBlockingLockShared => F_RDLCK,
+        FlockOperation::LockExclusive | FlockOperation::NonBlockingLockExclusive => F_WRLCK,
+        FlockOperation::Unlock | FlockOperation::NonBlockingUnlock => F_UNLCK,
+    };
+
+    // SAFETY: `flock` is a struct of integers.
+    let mut lock: OfdFlock = unsafe { core::mem::zeroed() };
+    lock.l_type = l_type as _;
+    lock.l_whence = SEEK_SET as _;
+    lock.l_start = i64::try_from(start).map_err(|_| io::Errno::INVAL)? as _;
+    lock.l_len = i64::try_from(len).map_err(|_| io::Errno::INVAL)? as _;
+    // `l_pid` is required to be zero.
+    Ok(lock)
+}
+
+// Open file description locks use the 64-bit `flock` on all architectures.
+#[cfg(target_pointer_width = "64")]
+use linux_raw_sys::general::flock as OfdFlock;
+#[cfg(target_pointer_width = "32")]
+use linux_raw_sys::general::flock64 as OfdFlock;
+
+#[inline]
+fn fcntl_ofd(fd: BorrowedFd<'_>, cmd: u32, lock: &mut OfdFlock) -> io::Result<()> {
+    #[cfg(target_pointer_width = "32")]
+    unsafe {
+        ret(syscall!(__NR_fcntl64, fd, c_uint(cmd), by_mut(lock)))
+    }
+    #[cfg(target_pointer_width = "64")]
+    unsafe {
+        ret(syscall!(__NR_fcntl, fd, c_uint(cmd), by_mut(lock)))
     }
 }
 
