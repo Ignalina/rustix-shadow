@@ -256,6 +256,7 @@ jobs:
       # TODO: Re-enable this once the fix for `rustc_attrs` is published.
       # RUSTFLAGS: --cfg rustix_use_experimental_features
     strategy:
+      fail-fast: false
       matrix:
         build:
           [
@@ -580,6 +581,8 @@ jobs:
         patch -p1 < $GITHUB_WORKSPACE/ci/more-sockopts.patch
         patch -p1 < $GITHUB_WORKSPACE/ci/pidfd-open.patch
         patch -p1 < $GITHUB_WORKSPACE/ci/select-setsize.patch
+        # Shadow only: QEMU 9.2 with a glibc that has `struct sched_attr` itself
+        sed -i -e '/^struct sched_attr {/,/^};/ s/^};/&\n#endif/' -e 's/^struct sched_attr {/#ifndef SCHED_ATTR_SIZE_VER0\n&/' linux-user/syscall.c
         ./configure --target-list=${{ matrix.qemu_target }} --prefix=${{ runner.tool_cache }}/qemu --disable-tools --disable-slirp --disable-fdt --disable-capstone --disable-docs
         ninja -C build install
       if: matrix.qemu != '' && matrix.os == 'ubuntu-latest'
@@ -595,6 +598,7 @@ jobs:
     name: Test use-libc
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         build: [ubuntu, i686-linux, aarch64-linux, powerpc-linux, powerpc64le-linux, riscv64-linux, s390x-linux, arm-linux]
         include:
@@ -730,6 +734,8 @@ jobs:
         patch -p1 < $GITHUB_WORKSPACE/ci/more-sockopts.patch
         patch -p1 < $GITHUB_WORKSPACE/ci/pidfd-open.patch
         patch -p1 < $GITHUB_WORKSPACE/ci/select-setsize.patch
+        # Shadow only: QEMU 9.2 with a glibc that has `struct sched_attr` itself
+        sed -i -e '/^struct sched_attr {/,/^};/ s/^};/&\n#endif/' -e 's/^struct sched_attr {/#ifndef SCHED_ATTR_SIZE_VER0\n&/' linux-user/syscall.c
         ./configure --target-list=${{ matrix.qemu_target }} --prefix=${{ runner.tool_cache }}/qemu --disable-tools --disable-slirp --disable-fdt --disable-capstone --disable-docs
         ninja -C build install
       if: matrix.qemu != '' && matrix.os == 'ubuntu-latest'
@@ -771,6 +777,7 @@ jobs:
     name: Test rustix_use_experimental_asm
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         build: [powerpc-linux, powerpc64le-linux, s390x-linux]
         include:
@@ -873,6 +880,8 @@ jobs:
         patch -p1 < $GITHUB_WORKSPACE/ci/more-sockopts.patch
         patch -p1 < $GITHUB_WORKSPACE/ci/pidfd-open.patch
         patch -p1 < $GITHUB_WORKSPACE/ci/select-setsize.patch
+        # Shadow only: QEMU 9.2 with a glibc that has `struct sched_attr` itself
+        sed -i -e '/^struct sched_attr {/,/^};/ s/^};/&\n#endif/' -e 's/^struct sched_attr {/#ifndef SCHED_ATTR_SIZE_VER0\n&/' linux-user/syscall.c
         ./configure --target-list=${{ matrix.qemu_target }} --prefix=${{ runner.tool_cache }}/qemu --disable-tools --disable-slirp --disable-fdt --disable-capstone --disable-docs
         ninja -C build install
       if: matrix.qemu != '' && matrix.os == 'ubuntu-latest'
