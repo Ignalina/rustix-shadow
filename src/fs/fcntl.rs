@@ -105,3 +105,59 @@ pub fn fcntl_add_seals<Fd: AsFd>(fd: Fd, seals: SealFlags) -> io::Result<()> {
 pub fn fcntl_lock<Fd: AsFd>(fd: Fd, operation: FlockOperation) -> io::Result<()> {
     backend::fs::syscalls::fcntl_lock(fd.as_fd(), operation)
 }
+
+/// `fcntl(fd, F_OFD_SETLK)`—Acquire or release an open file description lock
+/// on `len` bytes of the file, starting at `start`.
+///
+/// The non-blocking operations use `F_OFD_SETLK`, and the others
+/// `F_OFD_SETLKW`. A `len` of 0 means to the end of the file, even as the file
+/// grows.
+///
+/// Unlike [`fcntl_lock`], the lock is associated with the open file
+/// description rather than with the process: two files opened by the same
+/// process exclude each other, and closing some other file descriptor for the
+/// file doesn't release the lock.
+///
+/// Fails with [`io::Errno::AGAIN`] if a non-blocking operation finds a
+/// conflicting lock, and with [`io::Errno::INVAL`] if `start` or `len` doesn't
+/// fit in an `i64`, or on Linux < 3.15.
+///
+/// # References
+///  - [Linux]
+///
+/// [Linux]: https://man7.org/linux/man-pages/man2/F_OFD_SETLK.2const.html
+#[cfg(linux_raw_dep)]
+#[inline]
+#[doc(alias = "F_OFD_SETLK")]
+#[doc(alias = "F_OFD_SETLKW")]
+pub fn fcntl_ofd_lock<Fd: AsFd>(
+    fd: Fd,
+    operation: FlockOperation,
+    start: u64,
+    len: u64,
+) -> io::Result<()> {
+    backend::fs::syscalls::fcntl_ofd_lock(fd.as_fd(), operation, start, len)
+}
+
+/// `fcntl(fd, F_OFD_GETLK)`—Test whether some other lock conflicts with
+/// `operation` on `len` bytes of the file, starting at `start`.
+///
+/// This doesn't acquire a lock. The conflicting lock may be an open file
+/// description lock or a process-associated one. An unlock `operation` fails
+/// with [`io::Errno::INVAL`]. See [`fcntl_ofd_lock`] for `start` and `len`.
+///
+/// # References
+///  - [Linux]
+///
+/// [Linux]: https://man7.org/linux/man-pages/man2/F_OFD_SETLK.2const.html
+#[cfg(linux_raw_dep)]
+#[inline]
+#[doc(alias = "F_OFD_GETLK")]
+pub fn fcntl_ofd_lock_conflicts<Fd: AsFd>(
+    fd: Fd,
+    operation: FlockOperation,
+    start: u64,
+    len: u64,
+) -> io::Result<bool> {
+    backend::fs::syscalls::fcntl_ofd_lock_conflicts(fd.as_fd(), operation, start, len)
+}
